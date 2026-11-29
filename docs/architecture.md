@@ -32,7 +32,10 @@ existing `impasse` status means no full formal agreement and can coexist with ne
 ## Assessment and Beta beliefs
 
 `profiling/skills.py` assesses each learner response using only its transcript prefix and
-role-visible information, at most one model call per learner turn. `SkillObservation`
+role-visible information, one model call per learner turn. Each turn's answer is checked
+as it arrives (all skills covered once, evidence quoted verbatim, no hindsight, schema
+valid); a rejected answer is re-asked with the specific problems, up to three attempts,
+and the session is stored only if every turn passes. `SkillObservation`
 contains a skill id, opportunity window, present/absent/uncertain opportunity label,
 continuous effectiveness score in [0,1] or null, exact evidence quotations, rationale,
 practice suggestion, and subskill tags. Zero means missed; one means effective. Scores

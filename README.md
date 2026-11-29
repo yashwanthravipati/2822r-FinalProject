@@ -103,7 +103,8 @@ negotiation type during setup. Institutional cases require no utility tables; ot
 use numeric scoring only when the source supplies complete tables and reservation values.
 Default rubrics still need instructor review before a study.
 
-On Feedback, **Assess skills** uses one model call per learner response, up to 20. Scores
+On Feedback, **Assess skills** uses one model call per learner response, up to 20, plus up
+to two retries for a response whose answer fails validation. Scores
 are continuous in [0,1]; a score q adds q success evidence and 1-q failure evidence to the
 existing Beta filter. Offline mode leaves skills unassessed and offers only a placeholder
 counterpart for institutional cases. It does not fabricate assessments or approvals.

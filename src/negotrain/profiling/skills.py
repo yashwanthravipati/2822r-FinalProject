@@ -6,7 +6,7 @@ import hashlib
 import json
 import random
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from negotrain.llm import LLM
 from negotrain.profiling.belief import BetaBelief
@@ -123,33 +123,83 @@ Provide a grounded next-practice suggestion for opportunities with room to impro
 causal gain. Never invent facts, point values, dependencies, approvals, or commitments."""
 
 
+# Checkpoint 3: 11 of 36 scorer runs failed validation, so each learner turn is checked as
+# it arrives and re-asked with the specific problems, instead of failing the whole session.
+MAX_ASSESS_ATTEMPTS = 3
+
+
+def batch_problems(
+    batch: AssessmentBatch, turn: Turn, session: Session, expected: set[str]
+) -> list[str]:
+    """Everything validate_assessment would reject for this turn, phrased for the model."""
+    ids = [o.skill_id for o in batch.observations]
+    problems = []
+    if missing := expected - set(ids):
+        problems.append(f"missing skills {sorted(missing)}")
+    if unknown := set(ids) - expected:
+        problems.append(f"unknown skills {sorted(unknown)}")
+    if dupes := {i for i in ids if ids.count(i) > 1}:
+        problems.append(f"duplicate skills {sorted(dupes)}")
+    for obs in batch.observations:
+        if obs.response_turn != turn.index:
+            problems.append(f"{obs.skill_id}: response_turn must be {turn.index}")
+        if not any(e.turn_index == turn.index for e in obs.evidence):
+            problems.append(f"{obs.skill_id}: evidence must quote the learner response")
+        for ev in obs.evidence:
+            if ev.turn_index > turn.index:
+                problems.append(f"{obs.skill_id}: evidence from turn {ev.turn_index} is too late")
+            elif ev.quote not in evidence_text(session.turns[ev.turn_index]):
+                problems.append(
+                    f"{obs.skill_id}: quote {ev.quote[:60]!r} is not verbatim in turn "
+                    f"{ev.turn_index}"
+                )
+    return problems
+
+
+def _assess_turn(
+    session: Session, case: Case, turn: Turn, expected: set[str], llm: LLM
+) -> list[SkillObservation]:
+    payload = json.dumps(
+        {
+            "case": role_context(case, session.user_role_id),
+            "response_turn": turn.index,
+            "transcript": transcript_data(session, turn.index + 1),
+        }
+    )
+    feedback = ""
+    for _ in range(MAX_ASSESS_ATTEMPTS):
+        try:
+            batch = llm.parse(
+                ASSESS_SYSTEM,
+                [{"role": "user", "content": payload + feedback}],
+                AssessmentBatch,
+                max_tokens=8192,
+            )
+            problems = batch_problems(batch, turn, session, expected)
+        except ValidationError as error:  # e.g. a score on an absent opportunity
+            problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()[:5]]
+        if not problems:
+            return batch.observations
+        feedback = (
+            "\n\n[Your previous answer was rejected: "
+            + "; ".join(problems)
+            + ". Return a complete corrected answer. Copy quotes exactly from evidence_text.]"
+        )
+    raise ValueError(
+        f"assessment of turn {turn.index} failed validation after {MAX_ASSESS_ATTEMPTS} "
+        f"attempts: {'; '.join(problems)}"
+    )
+
+
 def assess_session(session: Session, case: Case, llm: LLM) -> SkillAssessment:
-    """One call per learner turn (at most 20); commit atomically after full validation."""
+    """One call per learner turn (at most 20, plus retries); commit only if all turns pass."""
     if session.status == "active":
         raise ValueError("skill assessment is post-session only")
     expected = {s.id for s in case_rubric(case)}
     observations = []
     for turn in session.turns:
-        if turn.speaker != "user":
-            continue
-        payload = {
-            "case": role_context(case, session.user_role_id),
-            "response_turn": turn.index,
-            "transcript": transcript_data(session, turn.index + 1),
-        }
-        batch = llm.parse(
-            ASSESS_SYSTEM,
-            [{"role": "user", "content": json.dumps(payload)}],
-            AssessmentBatch,
-            max_tokens=8192,
-        )
-        if (
-            len(batch.observations) != len(expected)
-            or {o.skill_id for o in batch.observations} != expected
-            or any(o.response_turn != turn.index for o in batch.observations)
-        ):
-            raise ValueError("assessment must cover exactly the requested skills and response")
-        observations.extend(batch.observations)
+        if turn.speaker == "user":
+            observations.extend(_assess_turn(session, case, turn, expected, llm))
     result = SkillAssessment(
         **assessment_key(session, case), source="llm", observations=observations
     )

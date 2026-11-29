@@ -18,6 +18,7 @@ from negotrain.prep import build_prep
 from negotrain.profiling.belief import BetaBelief
 from negotrain.profiling.profile import build_profile
 from negotrain.profiling.skills import (
+    MAX_ASSESS_ATTEMPTS,
     assess_session,
     assessment_key,
     build_skill_profile,
@@ -191,9 +192,41 @@ def test_prefix_only_assessment_atomicity(institution, transcript):
     assert "OTHER_SECRET" not in first and "OTHER_SOURCE_SECRET" not in first
     assert "LEARNER_ONLY_NOTE" in first
     before = transcript.assessment.model_dump()
-    with pytest.raises(ValueError):
-        assess_session(transcript, institution, ScriptedLLM([{"observations": []}]))
+    bad = ScriptedLLM([{"observations": []}] * MAX_ASSESS_ATTEMPTS)
+    with pytest.raises(ValueError, match="after 3 attempts"):
+        assess_session(transcript, institution, bad)
+    assert len(bad.calls) == MAX_ASSESS_ATTEMPTS
     assert transcript.assessment.model_dump() == before
+
+
+def batch(institution, turn, quote=None, **changes):
+    obs = []
+    for s in case_rubric(institution):
+        o = observation(0.5, turn=turn, start=turn, skill=s.id).model_dump()
+        if quote:
+            o["evidence"][0]["quote"] = quote
+        obs.append(o | changes)
+    return {"observations": obs}
+
+
+def test_assessment_retries_with_specific_feedback(institution, transcript):
+    llm = ScriptedLLM(
+        [
+            batch(institution, 1, quote="We have a specialist team."),  # paraphrased quote
+            batch(institution, 1),
+            batch(institution, 3, opportunity="absent"),  # schema error: absent but scored
+            {"observations": batch(institution, 3)["observations"][:-1]},  # one skill missing
+            batch(institution, 3),
+        ]
+    )
+    result = assess_session(transcript, institution, llm)
+    assert len(result.observations) == 12 and len(llm.calls) == 5
+    retry = llm.calls[1][1][0]["content"]
+    assert "rejected" in retry and "not verbatim in turn 1" in retry
+    assert "absent or uncertain" in llm.calls[3][1][0]["content"]
+    assert "missing skills" in llm.calls[4][1][0]["content"]
+    # The retry note is appended to the payload; it never replaces the transcript.
+    assert retry.startswith(llm.calls[0][1][0]["content"])
 
 
 def test_unscored_case_prep_coaching_and_persistence(institution, transcript, tmp_path):
