@@ -3,8 +3,9 @@
 Colors, fonts, and radii for Streamlit's own widgets live in .streamlit/config.toml. This
 module styles everything the theme can't reach and provides the page vocabulary (headers,
 sections, stat rows, callouts, offer cards, chat bubbles, skill meters). The look is calm
-and editorial: warm off-white surfaces, near-black text, one deep-green accent, and no
-decorative gradients or emoji, so long case material stays readable.
+and editorial: warm paper, near-black ink as the only action colour, serif display type,
+hairline rules instead of shadows, and no decorative gradients or emoji, so long case
+material stays readable.
 
 Every dynamic string is HTML-escaped here, so callers pass plain text. For prose rendered
 through st.markdown, use ``md`` instead: a pair of "$" would otherwise render as LaTeX.
@@ -73,7 +74,15 @@ def steps_html(current: int) -> str:
     return '<span class="nt-steps">' + "<i></i>".join(parts) + "</span>"
 
 
-def page_header(title: str, subtitle: str = "", *, kicker: str = "", step: int = 0) -> None:
+def page_header(
+    title: str,
+    subtitle: str = "",
+    *,
+    kicker: str = "",
+    step: int = 0,
+    meta: list[tuple[str, str]] | None = None,
+) -> None:
+    """Page title with optional step pills, a subtitle, and labelled facts (``meta``)."""
     top = ""
     if kicker or step:
         top = (
@@ -83,7 +92,14 @@ def page_header(title: str, subtitle: str = "", *, kicker: str = "", step: int =
             + "</div>"
         )
     sub = f'<p class="nt-sub">{esc(subtitle)}</p>' if subtitle else ""
-    html(f'<div class="nt-header">{top}<h1>{esc(title)}</h1>{sub}</div>')
+    facts = ""
+    if meta:
+        facts = (
+            '<dl class="nt-meta">'
+            + "".join(f"<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>" for k, v in meta if v)
+            + "</dl>"
+        )
+    html(f'<div class="nt-header">{top}<h1>{esc(title)}</h1>{sub}{facts}</div>')
 
 
 def section(title: str, subtitle: str = "") -> None:
@@ -166,6 +182,120 @@ def list_card_html(title: str, items: list[str], *, checks: bool = False, tone: 
     else:
         body = '<p class="nt-muted">Nothing noted.</p>'
     return f'<div class="nt-card {esc(tone)}"><h3>{esc(title)}</h3>{body}</div>'
+
+
+# ----------------------------------------------------------------- structured brief rows
+# Model-written briefs arrive as flat lists of long strings. These helpers recover the
+# structure people scan for: a short lead-in before a colon, the "test whether..." half of a
+# hypothesis, repeated labels such as "Hold firm:" / "Can give:", and sentence-level steps.
+
+# A label may carry a parenthetical source ("Town (MoH SitRep No. 4, 18 Nov): ...").
+_LEAD = re.compile(r"^((?:[^:.?!()]|\([^()]*\)){2,140}?):\s+(?=\S)")
+_PAREN = re.compile(r"\([^()]*\)")
+_TEST = re.compile(
+    r"(?<=[.!?])\s+(?=(?:Test|Check|Find out|Ask|Probe|Confirm|See|Explore|Learn)\b)"
+)
+# Abbreviations that end with a period but don't end a sentence.
+_ABBREV = re.compile(
+    r"(?:\b(?:Mr|Ms|Mrs|Dr|St|No|Nos|vs|etc|approx|Col|Gen|Lt|Sgt)|\b[A-Z]|e\.g|i\.e)\.$"
+)
+
+
+def lead_in(item: str) -> tuple[str, str]:
+    """Split "Short label: the rest" into its label and text; ("", item) when there is none.
+
+    Only short labels count (at most eight words outside parentheses, no sentence
+    punctuation), so ordinary sentences that happen to contain a colon stay whole.
+    """
+    m = _LEAD.match(str(item))
+    if not m or len(_PAREN.sub("", m.group(1)).split()) > 8:
+        return "", str(item)
+    return m.group(1).strip(), str(item)[m.end() :]
+
+
+def hypothesis(item: str) -> tuple[str, str]:
+    """Split "They may want X. Test whether Y." into the guess and how to test it."""
+    parts = _TEST.split(str(item), maxsplit=1)
+    return (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (str(item), "")
+
+
+def sentences(text: str) -> list[str]:
+    """Split prose into sentences without breaking on "Mr." or "e.g."."""
+    out: list[str] = []
+    buf = ""
+    for piece in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", str(text).strip()):
+        buf = f"{buf} {piece}".strip() if buf else piece
+        if not _ABBREV.search(buf):
+            out.append(buf)
+            buf = ""
+    if buf:
+        out.append(buf)
+    return [s for s in out if s]
+
+
+def _row(item: str, *, lead: bool = True, test: bool = False) -> str:
+    head, subs = split_item(item)
+    label, body = lead_in(head) if lead else ("", head)
+    check = ""
+    if test:
+        body, probe = hypothesis(body)
+        if probe:
+            check = f'<span class="test"><i>↳</i>{esc(probe)}</span>'
+    text = (f'<b class="lead">{esc(label)}:</b> ' if label else "") + esc(body)
+    sub = "<ul>" + "".join(f"<li>{esc(s)}</li>" for s in subs) + "</ul>" if subs else ""
+    return f"<li><div>{text}{check}{sub}</div></li>"
+
+
+def rows_html(items: list[str], *, kind: str = "", lead: bool = True, test: bool = False) -> str:
+    """A list as hairline-separated rows. ``kind`` is '', 'num', 'mark' or 'check'."""
+    if not items:
+        return '<p class="nt-muted">Nothing noted.</p>'
+    cls = f"nt-rows {kind}".strip()
+    return f'<ul class="{cls}">' + "".join(_row(i, lead=lead, test=test) for i in items) + "</ul>"
+
+
+def groups_html(items: list[str]) -> str | None:
+    """Columns for items that share a repeated lead-in ("Hold firm:", "Can give:", ...).
+
+    Returns None when fewer than two labels repeat, so the caller can fall back to rows.
+    Items without a repeated label go in a final "Also" column.
+    """
+    groups: dict[str, list[str]] = {}
+    names: dict[str, str] = {}
+    for item in items:
+        label, body = lead_in(item)
+        key = label.lower()
+        names.setdefault(key, label)
+        # Without its label the item starts mid-sentence ("no armed escort..."): capitalise.
+        groups.setdefault(key, []).append(body[:1].upper() + body[1:] if label else item)
+    repeated = [k for k, v in groups.items() if k and len(v) >= 2]
+    if len(repeated) < 2:
+        return None
+    other = [i for k, v in groups.items() if k not in repeated for i in v]
+    cols = [(names[k], groups[k]) for k in repeated] + ([("Other", other)] if other else [])
+    return (
+        '<div class="nt-groups">'
+        + "".join(
+            f'<div><div class="nt-label">{esc(name)}<span>{len(rows)}</span></div>'
+            + rows_html(rows, lead=False)
+            + "</div>"
+            for name, rows in cols
+        )
+        + "</div>"
+    )
+
+
+def doc_section_html(title: str, body: str, note: str = "") -> str:
+    """One document section: a label column (title, note) and a body of trusted HTML."""
+    n = f"<p>{esc(note)}</p>" if note else ""
+    return (
+        f'<section class="nt-doc"><header><h3>{esc(title)}</h3>{n}</header>'
+        f"<div>{body}</div></section>"
+    )
+
+
+def docs(sections: list[str]) -> None:
+    html('<div class="nt-docs">' + "".join(sections) + "</div>")
 
 
 def is_long(lists: list[list[str]], limit: int = 110) -> bool:

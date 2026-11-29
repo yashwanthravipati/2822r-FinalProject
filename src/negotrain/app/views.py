@@ -675,13 +675,25 @@ RUBRIC_PLAN = [
 ]
 
 
+BRIEF_VIEWS = ("At a glance", "Facts and interests", "Your moves")
+
+
 def page_prepare() -> None:
     case, role_id = active_scenario()
     p = participant()
+    try:
+        across = case.other_role(role_id).name
+    except ValueError:
+        across = ""
     style.page_header(
         "Prepare",
-        f"{case.title} · You play the {case.role(role_id).name}",
+        case.title,
         step=1,
+        meta=[
+            ("You play", case.role(role_id).name),
+            ("Across the table", across),
+            ("Type", TYPE_LABELS.get(case.negotiation_type, "") if case.uses_rubric else ""),
+        ],
     )
     store = SessionStore()
     key = prep_key(p.id, case.id, role_id)
@@ -696,7 +708,7 @@ def page_prepare() -> None:
     _next_up(p, case, role_id, plan, next_index)
 
     tab_names = ["Your brief", "Training plan"] + (["Skills"] if case.uses_rubric else [])
-    tabs = st.tabs(tab_names)
+    tabs = st.tabs(tab_names + ["Your role sheet"])
     with tabs[0]:
         _render_prep(case, prep)
         if st.button("Rewrite brief", icon=":material/refresh:", type="tertiary"):
@@ -710,24 +722,25 @@ def page_prepare() -> None:
     if case.uses_rubric:
         with tabs[2]:
             _skills_list(case)
+    with tabs[-1]:
+        style.muted("Your confidential instructions. The other side never sees this.")
+        render_sheet(case, role_id, title="Your role")
 
 
 def _next_up(p: Participant, case: Case, role_id: str, plan, next_index: int) -> None:
     step = plan[next_index]
     title, _, why = step.rationale.partition(": ")
     with style.card("next", accent=True):
-        left, right = st.columns([3, 1], vertical_alignment="center")
+        left, mid, right = st.columns([4, 1.1, 1.3], vertical_alignment="center")
         with left:
             style.html(
-                '<div class="nt-kicker">Up next in your training plan</div>'
-                f'<div class="nt-row-title">{style.esc(title)} · '
+                '<div class="nt-label">Up next in your training plan · '
+                f"session {next_index + 1} of {len(plan)}</div>"
+                f'<div class="nt-row-title" style="margin-top:.3rem">{style.esc(title)} · '
                 f"{style.esc(difficulty(step.tier))}</div>"
                 f'<p class="nt-row-text">{style.esc(why)}</p>'
             )
-        with right:
-            if st.button("Start rehearsal", key="next_up", type="primary", width="stretch"):
-                start_rehearsal(p, case, role_id, step, counterpart_opens=False)
-                go("rehearse")
+        with mid:
             if st.button(
                 "Customize",
                 key="next_up_custom",
@@ -738,11 +751,72 @@ def _next_up(p: Participant, case: Case, role_id: str, plan, next_index: int) ->
                 st.session_state["preset"] = step
                 st.session_state.pop("session", None)
                 go("rehearse")
+        with right:
+            if st.button("Start rehearsal", key="next_up", type="primary", width="stretch"):
+                start_rehearsal(p, case, role_id, step, counterpart_opens=False)
+                go("rehearse")
 
 
 def _render_prep(case: Case, prep: Prep) -> None:
+    """The brief in three short views instead of one long scroll of bullet cards."""
+    view = st.segmented_control(
+        "Brief view",
+        BRIEF_VIEWS,
+        default=BRIEF_VIEWS[0],
+        key="brief_view",
+        label_visibility="collapsed",
+    )
+    view = view or BRIEF_VIEWS[0]  # clicking the selected option clears it
+    b = prep.brief
+    if view == BRIEF_VIEWS[0]:
+        _brief_glance(prep)
+    elif view == BRIEF_VIEWS[1]:
+        style.docs(
+            [
+                style.doc_section_html(
+                    "Key facts", style.rows_html(b.key_facts), "From the case materials."
+                ),
+                style.doc_section_html(
+                    "Your interests",
+                    style.rows_html(b.your_interests),
+                    "What you need and why, from your sheet.",
+                ),
+                style.doc_section_html(
+                    "The other side",
+                    style.rows_html(b.their_likely_interests, lead=False, test=True),
+                    "Guesses, not facts. Each one says how to test it in the room.",
+                ),
+            ]
+        )
+    else:
+        trades = style.groups_html(b.tradeoffs) or style.rows_html(b.tradeoffs)
+        style.docs(
+            [
+                style.doc_section_html(
+                    "Questions to ask",
+                    style.rows_html(b.questions_to_ask, kind="num", lead=False),
+                    "Ask these early, before you trade.",
+                ),
+                style.doc_section_html(
+                    "Where to hold and where to give",
+                    trades,
+                    "What you can trade away, and what you can't.",
+                ),
+                style.doc_section_html(
+                    "Pitfalls to avoid",
+                    style.rows_html(b.pitfalls, kind="mark", lead=False),
+                    "Mistakes that are easy to make in this case.",
+                ),
+            ]
+        )
+    if b.source == "template":
+        style.muted("Template brief: written offline or while the AI was unavailable.")
+
+
+def _brief_glance(prep: Prep) -> None:
+    """What to read in the two minutes before a rehearsal."""
     n, b = prep.numbers, prep.brief
-    style.section("The situation")
+    style.html('<div class="nt-label" style="margin:.6rem 0 .35rem">The situation</div>')
     style.lead(b.overview)
     if n is not None:
         style.stats(
@@ -752,6 +826,20 @@ def _render_prep(case: Case, prep: Prep) -> None:
                 ("Best possible", f"{n.best_possible:g}", "If everything goes your way", ""),
             ]
         )
+    steps = style.sentences(b.opening_plan)
+    opening = (
+        style.rows_html(steps, kind="num", lead=False)
+        if len(steps) >= 3
+        else style.paragraphs(b.opening_plan)
+    )
+    style.html(
+        '<div class="nt-glance">'
+        f'<div class="nt-card"><span class="nt-label">How to open</span>{opening}</div>'
+        f'<div class="nt-card"><span class="nt-label">Checklist</span>'
+        f"{style.rows_html(b.checklist, kind='check')}</div>"
+        "</div>"
+    )
+    if n is not None:
         style.section(
             "What matters most to you",
             "Issues ranked by how many of your points they move.",
@@ -762,30 +850,10 @@ def _render_prep(case: Case, prep: Prep) -> None:
                 for pr in n.priorities
             ]
         )
-    style.section("Your brief")
-    lists = [
-        ("Key facts", b.key_facts),
-        ("Your interests", b.your_interests),
-        ("The other side (hypotheses to test)", b.their_likely_interests),
-        ("Questions to ask", b.questions_to_ask),
-        ("Where to hold and where to give", b.tradeoffs),
-        ("Pitfalls to avoid", b.pitfalls),
-    ]
-    # Long, detailed briefs read better as one column than as narrow side-by-side cards.
-    single = style.is_long([items for _, items in lists])
-    style.card_grid([style.list_card_html(t, items) for t, items in lists], single=single)
-    style.card_grid(
-        [
-            f'<div class="nt-card accent"><h3>Opening plan</h3>{style.paragraphs(b.opening_plan)}'
-            "</div>",
-            style.list_card_html("Checklist", b.checklist, checks=True),
-        ],
-        single=single or style.is_long([b.checklist, [b.opening_plan]]),
+    style.muted(
+        "Facts, interests and the other side are under Facts and interests; "
+        "questions, trade-offs and pitfalls under Your moves."
     )
-    with st.expander("Your confidential sheet", icon=":material/lock:"):
-        render_sheet(case, prep.role_id, title="Your role")
-    if b.source == "template":
-        style.muted("Template brief: written offline or while the AI was unavailable.")
 
 
 def _plan_steps(p: Participant, case: Case, role_id: str) -> tuple[list[ScenarioSpec], int]:
@@ -821,10 +889,17 @@ def _training_plan(
         "after each one; the last session adapts to what you need most.",
     )
     style.callout(focus_callout(steps[-1].focus), "accent", title="Practice focus")
+    with style.card("plan"):
+        _plan_rows(p, case, role_id, steps, done, next_index)
+
+
+def _plan_rows(
+    p: Participant, case: Case, role_id: str, steps: list[ScenarioSpec], done: int, next_index: int
+) -> None:
     for n, step in enumerate(steps):
         title, _, why = step.rationale.partition(": ")
         state = "done" if n < done and n < len(steps) - 1 else "on" if n == next_index else ""
-        with style.card(f"plan-{n}"):
+        with st.container(key=f"planrow-{n}"):
             left, right = st.columns([5, 1], vertical_alignment="center")
             with left:
                 tag = (
@@ -1670,6 +1745,12 @@ def _history(hist: list[tuple[Session, Case]]) -> None:
                 "Share of gains": percent(f["surplus_share"]),
             }
         )
+    if not rows:
+        style.empty(
+            "Nothing finished yet",
+            "Rehearsals and real negotiations appear here once they end.",
+        )
+        return
     if len({r["Case"] for r in rows}) == 1:
         for r in rows:
             r.pop("Case")

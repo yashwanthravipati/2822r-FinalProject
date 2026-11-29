@@ -522,6 +522,46 @@ def test_inline_sub_bullets_become_nested_lists():
     )
 
 
+def test_brief_items_become_structured_rows():
+    from negotrain.app import style
+
+    # Short labels become bold lead-ins, including ones citing a source in parentheses.
+    assert style.lead_in("Standing Order 12: 72-hour plans.") == (
+        "Standing Order 12",
+        "72-hour plans.",
+    )
+    assert style.lead_in("Town (MoH SitRep No. 4, 18 Nov): 312 cases.")[0] == (
+        "Town (MoH SitRep No. 4, 18 Nov)"
+    )
+    long = "They said the army would never agree to anything like this at all: no escort."
+    assert style.lead_in(long) == ("", long)  # a sentence with a colon stays whole
+    # Hypotheses keep how to test them as a separate line.
+    assert style.hypothesis("They may fear leaks. Test whether sealed boxes help.") == (
+        "They may fear leaks.",
+        "Test whether sealed boxes help.",
+    )
+    # Sentences don't break on titles or initials.
+    assert style.sentences("Ask Mr. H first. Then Colonel F. decides. Close.") == [
+        "Ask Mr. H first.",
+        "Then Colonel F. decides.",
+        "Close.",
+    ]
+    # Repeated labels group into columns; without repeats there is nothing to group.
+    grouped = style.groups_html(["Hold firm: A.", "Hold firm: B.", "Can give: C.", "Can give: D."])
+    assert grouped and "Hold firm" in grouped and "Can give" in grouped
+    assert style.groups_html(["Hold firm: A.", "Can give: C."]) is None
+
+
+def test_prepare_keeps_the_brief_in_short_views_and_the_sheet_in_its_own_tab(scenario):
+    at = page("page_prepare")
+    labels = [t.label for t in at.tabs]
+    assert labels[0] == "Your brief" and labels[-1] == "Your role sheet"
+    assert "Checklist" in visible_text(at)  # the default view is the two-minute summary
+    case = load_case(CASE)
+    assert case.role("candidate").confidential_brief in visible_text(at)
+    assert case.role("recruiter").confidential_brief not in visible_text(at)
+
+
 def test_choosing_a_difficulty_keeps_the_suggested_focus(scenario):
     at = page("page_rehearse")
     at.select_slider(key="setup_tier").set_value(4).run()
