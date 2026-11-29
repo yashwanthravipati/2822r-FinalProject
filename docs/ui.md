@@ -1,7 +1,8 @@
 # UI guide
 
 How the Streamlit app looks and why, for anyone (or any agent) changing a page. The
-redesign is T-048; the behaviour underneath is unchanged from T-014/T-045.
+redesign is T-048; the restrained professional look and the structured Prepare brief are
+T-050. The behaviour underneath is unchanged from T-014/T-045.
 
 ## Principles
 
@@ -11,12 +12,16 @@ redesign is T-048; the behaviour underneath is unchanged from T-014/T-045.
 - **The user decides.** Suggestions are pre-selected, never imposed: the rehearsal setup
   shows difficulty and who speaks first, pre-set to the plan's suggestion, and Prepare's
   "Up next" card has a Customize button next to Start.
-- **One primary action per screen.** Primary (green) buttons are for the next step: Start
+- **One primary action per screen.** Primary (ink) buttons are for the next step: Start
   rehearsal, Send, Generate feedback, Save. Everything else is secondary or tertiary.
 - **Readable prose.** Case text and briefs render through `st.markdown(style.md(...))` at
-  16px with a ~760px measure. Long briefs are split into titled cards, not walls of text.
-- **No decoration for its own sake.** No gradients, no emoji, one accent colour. Icons are
-  Material Symbols (`:material/name:`) on buttons, tabs, expanders and the navigation.
+  16px with a ~760px measure. Long briefs are split into views and labelled sections,
+  never one long scroll of bullet cards (see "Structured lists" below).
+- **Restrained, professional look.** Warm paper, near-black ink as the only action
+  colour, a serif for display type (page titles, section titles, lead paragraphs, stat
+  values), hairline rules instead of shadows, small radii. Colour appears only where it
+  means something (good / warn / bad). No gradients, no emoji. Icons are Material Symbols
+  (`:material/name:`) on buttons, tabs, expanders and the navigation.
 - **Honest numbers.** Missing evidence is shown as missing ("Not seen yet", "Not
   assessed"), never as a flat prior or a zero.
 
@@ -27,17 +32,19 @@ widgets) and the CSS variables at the top of `src/negotrain/app/assets/style.css
 
 | Token | Value | Use |
 |---|---|---|
-| background | `#FBFAF8` | page |
+| background | `#FAF9F6` | page |
 | surface | `#FFFFFF` | cards, inputs |
-| subtle | `#F4F3EF` | sidebar, table headers, tracks |
-| border | `#E6E4DE` | card and table rules |
-| text / text-2 / text-3 | `#1C1B19` / `#55524C` / `#74706A` | body, secondary, captions (≥4.5:1 on white) |
-| accent | `#1F5C4A` (tint `#EAF1ED`) | primary buttons, current step, your chat bubbles |
-| good / warn / bad | `#2D6A47` / `#8A5300` / `#A3271F` | outcomes, constraint status, habits |
+| subtle | `#F3F2EE` | sidebar, table headers, tracks, your chat bubbles |
+| border / border-strong | `#E7E5DF` / `#D2CFC7` | hairline rules / emphasised edges |
+| text / text-2 / text-3 | `#1A1915` / `#4D4A44` / `#76726B` | body, secondary, captions (≥4.5:1 on white) |
+| ink (= accent) | `#1A1915`, hover `#3A3833` | primary buttons, current step, selection, "Up next" |
+| good / warn / bad | `#2F6A4C` / `#86561A` / `#9E2B22` | outcomes, constraint status, habits |
 
-Type is Inter (400–700), base 15px (`baseFontSize`; Streamlit scales widgets from it), page
-titles 1.6rem/650, section titles 1.08rem/650. The layout is deliberately dense: a 252px
-sidebar and up to 1400px of content, so a laptop screen shows a whole step at once.
+UI type is Inter (400–700), base 15px (`baseFontSize`; Streamlit scales widgets from it).
+Display type is Source Serif 4 (`headingFont`, CSS `--nt-serif`): page titles 2rem/500,
+section titles 1.3rem/500. Small uppercase labels (`.nt-label`, 0.7rem, tracked) name
+blocks instead of bold headings. Radii are 6–8px; there are no drop shadows. The layout is
+dense: a 252px sidebar and up to 1360px of content.
 
 ## Where things live
 
@@ -72,8 +79,27 @@ so the assistant lives in its Ask tab there. Setup and Cases use a narrow readin
   (the Feedback picker shows date, difficulty and result only). `style.css` lets options
   wrap to two lines as a safety net, not a licence for half-width boxes.
 - Model-written brief items sometimes pack a list into one string ("Stakes: - A. - B.");
-  `style.list_card_html` splits those into nested bullets, and `style.is_long` switches the
-  brief to one column when items are long.
+  `style.list_card_html` and `style.rows_html` split those into nested bullets.
+
+## Structured lists (Prepare brief)
+
+The brief arrives as flat lists of long strings. Render it as structure, not bullets:
+
+- `style.rows_html(items, kind=...)`: hairline-separated rows. A short label before a colon
+  ("Standing Order 12: ...", "Town (MoH SitRep, 18 Nov): ...") becomes a bold lead-in.
+  `kind="num"` numbers rows (questions, opening steps), `"mark"` adds a red cross
+  (pitfalls), `"check"` adds a box (checklist). `test=True` puts a hypothesis's "Test
+  whether..." sentence on its own line.
+- `style.groups_html(items)`: columns for repeated labels ("Hold firm" / "Can give" / "Push
+  for"); returns None when nothing repeats, so fall back to rows.
+- `style.doc_section_html(title, body, note)` inside `style.docs([...])`: a document
+  section with a label column on the left (stacks on narrow screens).
+- `style.sentences(text)`: splits prose into steps without breaking on "Mr." or initials.
+
+Prepare shows the brief in three views (`st.segmented_control`): **At a glance** (situation,
+how to open, checklist; what to read two minutes before a rehearsal), **Facts and
+interests**, and **Your moves** (questions, trade-offs, pitfalls). The confidential role
+sheet is its own tab. Keep each view short enough to read without losing your place.
 - After editing `style.css`, restart the server (it is cached per process); after editing
   Python files, Streamlit's "run on save" or a restart picks them up.
 
