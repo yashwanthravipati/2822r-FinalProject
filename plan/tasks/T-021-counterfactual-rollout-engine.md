@@ -1,7 +1,7 @@
 ---
 id: T-021
 title: Counterfactual rollout engine
-status: in-progress
+status: done
 milestone: M2
 workstream: feedback
 owner: mahdi
@@ -29,3 +29,4 @@ At each critical turn, propose K alternative user actions (firmer, softer, logro
   explicit hindsight labels, focus-first prep/feedback and personal credit fed into UCB.
   131 offline tests passed, including randomized walk-away invariants and a noisy ranking
   reversal test. API spend remains $0. Population calibration and sim3 evaluation pending.
+- 2026-11-28: Status cleanup (T-044): all acceptance criteria were already ticked; user confirmed done.

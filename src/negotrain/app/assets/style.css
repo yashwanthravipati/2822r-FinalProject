@@ -219,9 +219,6 @@ div[data-testid="stForm"] {border-color: var(--nt-border); border-radius: var(--
 .nt-event {font-size: .85rem; font-weight: 600; margin-top: .4rem; display: flex; gap: .35rem;
   align-items: center;}
 .nt-event.good {color: var(--nt-good);} .nt-event.bad {color: var(--nt-bad);}
-.nt-progress {display: flex; align-items: center; gap: .6rem; color: var(--nt-text-2);
-  font-size: .85rem; margin: .1rem 0 .9rem;}
-.nt-progress .nt-track {flex: 1; max-width: 220px; margin: 0;}
 
 /* ---------- meters (skill estimates) ---------- */
 .nt-meter {padding: .6rem 0; border-top: 1px solid var(--nt-border);}

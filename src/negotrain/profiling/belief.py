@@ -36,8 +36,8 @@ class BetaBelief(BaseModel):
     def update(self, x: float, o: int, forgetting: float, *, discount_prior: bool = False) -> None:
         if not math.isfinite(x) or not 0 < forgetting <= 1 or not 0 <= x <= o:
             raise ValueError("invalid forgetting factor or counts")
-        # Default: new-spec.md's fixed prior + discounted evidence. The alternative
-        # implements report.tex verbatim and is included in sensitivity experiments.
+        # Default: new-spec.md's fixed prior + discounted evidence. The alternative implements
+        # the Checkpoint 2 recursion (docs/checkpoint2/checkpoint2.tex) for sensitivity runs.
         a0, b0 = (0.0, 0.0) if discount_prior else (self.alpha0, self.beta0)
         self.alpha = a0 + forgetting * (self.alpha - a0) + x
         self.beta = b0 + forgetting * (self.beta - b0) + o - x

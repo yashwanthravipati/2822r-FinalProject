@@ -148,22 +148,39 @@ negotrain play data/cases/cloudline_hiring.json --role candidate --tier 2
 
 ```
 plan/                 project plan, task files, decision records (the planning system)
-docs/                 architecture and design notes
+docs/                 architecture and UI notes, checkpoint reports, results write-ups
 src/negotrain/        Python package
   schemas.py          shared data models (Case, Offer, Turn, Session, CounterpartProfile)
   llm.py              the only place that talks to the LLM API
-  cases/              case loading, LLM parser, scoring, offer search
+  budget.py           persistent API spend ledger and cap
+  rubrics.py          teaching profiles, skill rubrics, role-safe projections
+  rubric_models.py    contracts for skill assessments and commitments
+  rubric_evaluation.py  diagnosis/steering/feedback metrics against human references
+  prep.py             pre-negotiation prep brief
+  assistant.py        personal assistant context and chat history
+  cases/              case loading, document extraction, LLM parser, scoring, offer search
   counterpart/        LLM agent, rule-based twin, concession schedule, profiles and tiers
-  feedback/           critical turns, counterfactual rollouts, coaching report
-  profiling/          opportunity detectors, tagging, Beta beliefs, cost-weighted planning
+  feedback/           critical turns, counterfactual rollouts, coaching, rubric feedback
+  profiling/          skill assessment, opportunity detectors, tagging, Beta beliefs
   curriculum/         tailored scenario selection
   simulation.py       simulated negotiators and the agent-vs-agent episode runner
+  virtual_users.py    sampled virtual learners for evaluations
+  evaluation.py       seeded steering, inference, and five-session learning experiments
   sessions.py         session, artifact, and participant persistence
   app/                Streamlit app (main.py entry, views.py pages, style.py design system; see docs/ui.md)
   cli.py              `negotrain` command
+scripts/
+  tasks.py            task board CLI
+  prepare_case.py     build a private case projection from a folder of materials
+  migrate_rubric.py   make a rubric-based copy of a legacy point-based case
+  evaluate_rubric.py  rubric component metrics from human references (no API calls)
+  evaluate.py         legacy sim3 evaluations (offline or live)
+  recover_user.py     resume one failed user in a live evaluation
+  validate_evaluation.py, report_evaluation.py, ablate_focus_space.py, oracle_action_space.py
+                      checks, figures, and diagnostics for the sim3 results
+results/              experiment outputs with configs and API usage
 data/cases/           synthetic cases (safe to commit); private/ holds licensed class cases (gitignored)
 data/sessions/        session logs and feedback (gitignored, may contain participant data)
 data/participants/    onboarding records (gitignored)
-scripts/tasks.py      task board CLI
 tests/                pytest suite (offline by default)
 ```
