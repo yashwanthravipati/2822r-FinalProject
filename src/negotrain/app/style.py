@@ -178,10 +178,6 @@ def card_grid(cards_html: list[str], *, single: bool = False) -> None:
     html(f'<div class="nt-grid{" one" if single else ""}">' + "".join(cards_html) + "</div>")
 
 
-def text_card(title: str, text: str, *, tone: str = "") -> None:
-    html(f'<div class="nt-card {esc(tone)}"><h3>{esc(title)}</h3>{paragraphs(text)}</div>')
-
-
 def empty(title: str, text: str = "") -> None:
     html(f'<div class="nt-empty"><b>{esc(title)}</b><span>{esc(text)}</span></div>')
 
@@ -205,14 +201,6 @@ def numbered(n: int | str, title: str, text: str = "", *, state: str = "", extra
     html(
         f'<div class="nt-row"><div class="nt-num {esc(state)}">{disc}</div><div>'
         f'<div class="nt-row-title">{esc(title)}</div>{extra}{body}</div></div>'
-    )
-
-
-def progress(label: str, fraction: float) -> None:
-    pct = max(0.0, min(1.0, fraction)) * 100
-    html(
-        f'<div class="nt-progress"><span>{esc(label)}</span>'
-        f'<div class="nt-track"><div style="width:{pct:.0f}%"></div></div></div>'
     )
 
 

@@ -64,6 +64,12 @@ src/negotrain/
   schemas.py        Case, RoleSheet, Issue, Option, Constraint, Offer, Turn, Session, CounterpartProfile
   llm.py            LLM protocol, ClaudeLLM, ScriptedLLM, LLMRefusal, Usage
   config.py         env settings (NEGOTRAIN_MODEL, NEGOTRAIN_EFFORT, NEGOTRAIN_SESSIONS_DIR)
+  budget.py         persistent API spend ledger and cap
+  rubrics.py        teaching profiles, six-skill rubrics, role-safe projections (decision 0009)
+  rubric_models.py  SkillAssessment, SkillObservation, commitment contracts
+  rubric_evaluation.py  diagnosis/steering/feedback metrics against human references
+  prep.py           pre-negotiation prep brief (T-045)
+  evaluation.py, virtual_users.py, simulation.py  seeded experiments and simulated learners
   assistant.py      personal assistant context, source retrieval, private conversation models
   app/assistant_panel.py  persistent right-hand chat (Streamlit fragment)
   app/style.py      UI design system (components; CSS in app/assets/style.css; see docs/ui.md)

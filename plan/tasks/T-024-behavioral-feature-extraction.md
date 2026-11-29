@@ -1,7 +1,7 @@
 ---
 id: T-024
 title: Behavioral feature extraction
-status: in-progress
+status: done
 milestone: M2
 workstream: profiling
 owner: mahdi
@@ -30,3 +30,4 @@ First-offer extremity, who anchored first, concession count, size, and timing, r
 - 2026-11-18: Added prefix-only opportunity assessment with continuous 0–1 scores, exact evidence validation, atomic persistence, stale-assessment rejection and overlap deduplication. Empty-text formal actions have canonical evidence text. Added diagnosis metrics against human reference annotations; no real annotation dataset has yet been evaluated.
 
 - 2026-11-18: Pre-push wiring audit verified setup, institutional rehearsal, persisted commitments, assessment, feedback, Beta profiles and curriculum. Added a scripted UI integration test that clicks Assess skills, persists all six scores, checks the fractional Beta mean and launches the recommended leverage-focused rehearsal. No live API or human-validation claims.
+- 2026-11-28: Status cleanup (T-044): all acceptance criteria were already ticked; user confirmed done.

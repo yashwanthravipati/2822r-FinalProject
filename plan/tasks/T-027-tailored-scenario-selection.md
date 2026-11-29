@@ -1,7 +1,7 @@
 ---
 id: T-027
 title: Tailored scenario selection
-status: in-progress
+status: done
 milestone: M2
 workstream: counterpart
 owner: mahdi
@@ -37,3 +37,4 @@ Start rule-based: for example, an early conceder faces high-anchoring, slow-conc
 - 2026-10-28: Completed live comparison: adaptive held-out G gain .08712, 95% user-bootstrap CI [.06061,.11174]; adaptive-minus-no-focus .00852 [-.03030,.04356]. Adaptive-minus-random .03220 [.01799,.04830], exploratory N=8. Kappa=0 means adaptive/greedy are the same rule with independent model randomness. No demonstrated targeting advantage over no-focus coaching. Report records mixed runtime protocol and inferred utilities; human transfer remains untested.
 
 - 2026-11-18: Rubric curriculum selects applicable skills using effectiveness deficit, uncertainty and case priority. Institutional impasse no longer automatically lowers difficulty. Profile UI exposes assessment counts and missing evidence. Offline integration tests exercise preparation, rehearsal, commitments, feedback and next-session selection.
+- 2026-11-28: Status cleanup (T-044): all acceptance criteria were already ticked; user confirmed done.

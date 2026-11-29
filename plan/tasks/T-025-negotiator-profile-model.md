@@ -1,7 +1,7 @@
 ---
 id: T-025
 title: Negotiator profile model
-status: in-progress
+status: done
 milestone: M2
 workstream: profiling
 owner: mahdi
@@ -28,3 +28,4 @@ For example, per-feature z-scores against a reference population (simulated user
   discrepancies and remaining integration are recorded in decision 0008.
 
 - 2026-11-18: Retained Beta beliefs at the user’s request: fractional success q and failure 1-q, prior-preserving discount, separate case/role/difficulty histories, and missing evidence excluded. Fractional updates are an evidence-weighting approximation; calibration and human validity remain unmeasured.
+- 2026-11-28: Status cleanup (T-044): all acceptance criteria were already ticked; user confirmed done.
