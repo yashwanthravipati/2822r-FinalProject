@@ -67,6 +67,17 @@ being forced to emit a numerical counteroffer. Difficulty adjusts how much probi
 needed while preserving facts and authority. The six focus instructions exercise rapport,
 interests/authority, evidence, leverage, options, and commitments; there are no automatic
 concessions for rapport keywords. Specified numeric constraints still apply to scored cases.
+
+Two conversation controls on `CounterpartProfile` shape rubric-case replies (T-012,
+decision 0010). `reply_length` (short, medium, long) sets a prompted length and a hard
+word cap (50/100/180) checked in code: an overlong reply is retried, and trimmed to whole
+sentences on the last attempt. `disclosure_level` sets how much the counterpart explains
+when it resists: `refuse` (no reason), `hint` (constructively obstructive: name the real
+concern in a few words, reveal more only to specific follow-ups), `partial`, or `full`.
+The focus picks what to cue; these controls pick how much is said. Unset values come from
+the tier (`rubrics.TIER_STYLE`: tier 1 long/full to tiers 4-5 short/hint). Tiers never
+use `refuse`, which exists only as a comparison condition. The legacy `disclosure` float
+dial applies to point-based cases only.
 Offline institutional rehearsals are a clearly labeled placeholder, not a realistic actor
 or an assessor. AI behavior control and factual fidelity still require empirical testing.
 
@@ -82,8 +93,11 @@ active rehearsal. Inferred point tables are excluded from unscored role prompts.
 opportunity and thresholded-weakness precision/recall, continuous-score MAE, and coverage.
 Missing predictions are abstentions, not zero scores. Conversation ids cannot cross dataset
 splits. `steering_responses` generates counterpart turns for unchanged dialogue prefixes;
-it does not simulate learner improvement. Human steering annotations measure opportunity
-creation, case adherence and unintended changes; separate human feedback ratings measure
+it does not simulate learner improvement. Each response records its focus, tier, reply
+length, disclosure level and word count. Human steering annotations measure opportunity
+creation, case adherence and unintended changes, plus optional `informative_cue` (does the
+reply point to something worth discussing) and `confidential_leak`. `evaluate_steering`
+groups ratings by focus and, when recorded, the two controls; separate human feedback ratings measure
 correctness, relevance, actionability and grounding.
 
 Run `python scripts/evaluate_rubric.py INPUT.json --output OUTPUT.json` to compute metrics

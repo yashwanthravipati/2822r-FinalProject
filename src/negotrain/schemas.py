@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field, model_validator
 from negotrain.rubric_models import Commitment, NegotiationType, SkillAssessment, SkillRubric
 
 Speaker = Literal["user", "counterpart"]
+ReplyLength = Literal["short", "medium", "long"]
+DisclosureLevel = Literal["refuse", "hint", "partial", "full"]
 
 
 def _now() -> datetime:
@@ -231,6 +233,14 @@ class CounterpartProfile(BaseModel):
     concession_floor: float = Field(default=0.05, ge=0, le=1)
     focus: str | None = None
     focus_issue: str | None = None
+    # Rubric-case conversation controls (T-012). None means "derive from tier".
+    reply_length: ReplyLength | None = Field(
+        default=None, description="How much the counterpart says per message"
+    )
+    disclosure_level: DisclosureLevel | None = Field(
+        default=None,
+        description="How much it explains when it resists: refuse, hint, partial, or full",
+    )
 
 
 SessionStatus = Literal["active", "agreed", "impasse", "abandoned"]

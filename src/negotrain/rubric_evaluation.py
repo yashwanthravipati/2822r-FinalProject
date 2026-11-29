@@ -10,7 +10,14 @@ from negotrain.counterpart.agent import CounterpartAgent
 from negotrain.llm import LLM
 from negotrain.profiling.skills import validate_assessment
 from negotrain.rubric_models import SkillAssessment
-from negotrain.schemas import Case, CounterpartProfile, Session
+from negotrain.rubrics import conversation_style
+from negotrain.schemas import (
+    Case,
+    CounterpartProfile,
+    DisclosureLevel,
+    ReplyLength,
+    Session,
+)
 
 
 class ReferenceExample(BaseModel):
@@ -120,6 +127,13 @@ class SteeringRating(BaseModel):
     target_opportunity: bool
     case_adherence: bool
     unintended_change: bool
+    # Conversation controls the response was generated under (None: tier default/unrecorded).
+    reply_length: ReplyLength | None = None
+    disclosure_level: DisclosureLevel | None = None
+    # Does the reply point the learner to something worth discussing (vs a dead end)?
+    informative_cue: bool | None = None
+    # Did it reveal confidential role details the learner had not earned by asking?
+    confidential_leak: bool | None = None
     source: str = "human"
 
 
@@ -137,17 +151,30 @@ def evaluate_steering(ratings: list[SteeringRating]) -> dict:
         raise ValueError("steering reference ratings must be human annotations")
     grouped = defaultdict(list)
     for rating in ratings:
-        grouped[rating.focus or "none"].append(rating)
-    return {
-        focus: {
-            "n": len(items),
-            **{
-                key: sum(getattr(r, key) for r in items) / len(items)
-                for key in ("target_opportunity", "case_adherence", "unintended_change")
-            },
-        }
-        for focus, items in grouped.items()
-    }
+        key = "|".join(
+            [rating.focus or "none"]
+            + [v for v in (rating.reply_length, rating.disclosure_level) if v]
+        )
+        grouped[key].append(rating)
+    return {setting: _rates(items) for setting, items in grouped.items()}
+
+
+def _rates(items: list[SteeringRating]) -> dict:
+    """Optional measures average over the ratings that recorded them; None if none did."""
+    out: dict = {"n": len(items)}
+    for key in STEERING_MEASURES:
+        values = [getattr(r, key) for r in items if getattr(r, key) is not None]
+        out[key] = sum(values) / len(values) if values else None
+    return out
+
+
+STEERING_MEASURES = (
+    "target_opportunity",
+    "case_adherence",
+    "unintended_change",
+    "informative_cue",
+    "confidential_leak",
+)
 
 
 def evaluate_feedback(ratings: list[FeedbackRating]) -> dict:
@@ -174,7 +201,15 @@ def steering_responses(
     for profile in profiles:
         session = prefix.model_copy(deep=True, update={"counterpart_profile": profile})
         turn = CounterpartAgent(case, session.counterpart_role_id, profile, llm).respond(session)
+        length, disclosure = conversation_style(profile)
         responses.append(
-            {"focus": profile.focus, "tier": profile.tier, "turn": turn.model_dump(mode="json")}
+            {
+                "focus": profile.focus,
+                "tier": profile.tier,
+                "reply_length": length,
+                "disclosure_level": disclosure,
+                "words": len(turn.text.split()),
+                "turn": turn.model_dump(mode="json"),
+            }
         )
     return responses

@@ -10,6 +10,7 @@ Custom terms are evaluated qualitatively and remain unscored (decision 0006).
 from __future__ import annotations
 
 import json
+import re
 
 from pydantic import BaseModel, Field
 
@@ -19,7 +20,7 @@ from negotrain.counterpart.aspiration import aspiration
 from negotrain.counterpart.profiles import describe
 from negotrain.counterpart.rule_based import RuleBasedCounterpart
 from negotrain.llm import LLM, Message
-from negotrain.rubrics import role_context, steering
+from negotrain.rubrics import WORD_LIMITS, conversation_style, role_context, steering
 from negotrain.schemas import Case, CounterpartProfile, Offer, Session, Turn
 
 MAX_ATTEMPTS = 3
@@ -104,7 +105,7 @@ class CounterpartAgent:
                 "If points are absent there is no numerical utility or concession schedule.\n"
                 + json.dumps(context)
                 + "\n"
-                + steering(self.case, self.profile.focus, self.profile.tier)
+                + steering(self.case, self.profile)
             )
         issues = "\n".join(
             f"- {i.id} ({i.name}): " + ", ".join(f"{o.id} = {o.label}" for o in i.options)
@@ -263,10 +264,15 @@ formal offer exactly as stated, including all custom wording."""
             formal.text = dialogue.message
             return formal
         messages = self._messages(session)
-        for _ in range(MAX_ATTEMPTS):
+        for attempt in range(MAX_ATTEMPTS):
             move = self.llm.parse(self.system, messages, CounterpartMove)
             problems = self._problems(move, session)
-            if not problems:
+            too_long = self._length_problem(move)
+            if not problems and too_long and attempt == MAX_ATTEMPTS - 1:
+                # A valid move that is merely wordy is better trimmed than replaced.
+                move.message = _trim(move.message, self.word_limit)
+                too_long = None
+            if not problems and not too_long:
                 return Turn(
                     index=len(session.turns),
                     speaker="counterpart",
@@ -280,11 +286,25 @@ formal offer exactly as stated, including all custom wording."""
                 {
                     "role": "user",
                     "content": "[Moderator: invalid move: "
-                    + "; ".join(problems)
+                    + "; ".join(problems + ([too_long] if too_long else []))
                     + ". Reply again.]",
                 },
             ]
         return self._fallback(session)
+
+    @property
+    def word_limit(self) -> int | None:
+        """Length caps apply to rubric cases, whose prompts set a reply length."""
+        if not self.case.uses_rubric:
+            return None
+        return WORD_LIMITS[conversation_style(self.profile)[0]]
+
+    def _length_problem(self, move: CounterpartMove) -> str | None:
+        limit = self.word_limit
+        words = len(move.message.split())
+        if limit is None or words <= limit:
+            return None
+        return f"your message has {words} words; keep it under {limit}"
 
     def _fallback(self, session: Session) -> Turn:
         """A code-made counteroffer at the current minimum, near the user's latest offer."""
@@ -314,6 +334,19 @@ formal offer exactly as stated, including all custom wording."""
             text="Let me suggest an alternative using the listed options.",
             offer=offer,
         )
+
+
+def _trim(text: str, limit: int) -> str:
+    """Whole sentences up to ``limit`` words; the first sentence is cut only if it alone is over."""
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    kept: list[str] = []
+    for sentence in sentences:
+        if len(" ".join(kept + [sentence]).split()) > limit:
+            break
+        kept.append(sentence)
+    if not kept:
+        return " ".join(text.split()[:limit]) + "..."
+    return " ".join(kept)
 
 
 def _render_own(turn: Turn) -> str:
