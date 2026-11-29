@@ -1,7 +1,7 @@
 ---
 id: T-050
 title: UI polish: restrained professional look and a scannable Prepare page
-status: in-progress   # todo | in-progress | review | blocked | done
+status: done
 milestone: M1
 workstream: app  # cases | counterpart | feedback | profiling | app | study | analysis | infra
 owner: yash
@@ -58,3 +58,4 @@ design guide in `docs/ui.md`. Behaviour, data and guardrails unchanged.
   option (also applies to "Who speaks first?"). Checked Prepare and Rehearse at desktop width.
 - 2026-11-29: Yash approved the look; committed and pushed to branch t-050-ui-polish (no PR
   yet). Open: phone-width check; Rehearse/Feedback with finished sessions; team review.
+- 2026-11-29: Merged into main at Yash's request. Still open: phone-width check, Rehearse/Feedback with finished sessions, team review (Mahdi, Vincent).
